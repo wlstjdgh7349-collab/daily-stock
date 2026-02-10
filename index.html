@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>일일 재고 현황표</title>
+
+<style>
+  body{ font-family:"Malgun Gothic", Arial, sans-serif; background:#fff; margin:0; }
+  h1{
+    text-align:center;
+    letter-spacing:10px;
+    margin:22px 0 10px;
+    font-size:28px;
+  }
+
+  .wrap{ width: 920px; margin: 0 auto; padding: 0 10px 30px; }
+
+  .panel{
+    border:1px solid #ddd; border-radius:12px; padding:12px;
+    background:#fafafa; margin: 10px 0 14px;
+    font-size:13px; line-height:1.55;
+  }
+  textarea{
+    width:100%; min-height:120px; resize:vertical;
+    border:1px solid #ccc; border-radius:10px; padding:10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size:12px; background:#fff;
+  }
+  .btns{ display:flex; gap:8px; margin-top:8px; }
+  button{
+    border:1px solid #ccc; background:#fff; border-radius:10px;
+    padding:10px 12px; cursor:pointer;
+  }
+  button:hover{ background:#f2f2f2; }
+
+  /* ===== 도면 ===== */
+  :root{
+    --cell-w: 115px;   /* 사각칸 1칸 너비(7칸) */
+    --cell-h: 96px;    /* 사각칸 1칸 높이(2칸) */
+    --line: 1px;
+    --circle: 92px;
+    --circle-line: 2px;
+  }
+
+  .board{
+    position: relative;
+    width: calc(var(--cell-w) * 7);
+    margin: 0 auto;
+  }
+
+  /* 사각 격자(7x2) : 이미지의 가운데 박스 */
+  .rect-grid{
+    position: relative;
+    width: 100%;
+    height: calc(var(--cell-h) * 2);
+    border: var(--line) solid #000;
+    box-sizing: border-box;
+    display:grid;
+    grid-template-columns: repeat(7, var(--cell-w));
+    grid-template-rows: repeat(2, var(--cell-h));
+  }
+  .rect{
+    border-right: var(--line) solid #000;
+    border-bottom: var(--line) solid #000;
+    box-sizing: border-box;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    padding:8px;
+  }
+  /* 마지막 열/마지막 행 보더 정리 */
+  .rect:nth-child(7n){ border-right:none; }
+  .rect:nth-last-child(-n+7){ border-bottom:none; }
+
+  /* 원(6x3): 격자 '선 교차점' 위에 올림 */
+  .circles{
+    position:absolute;
+    left:0;
+    top:0;
+    width:100%;
+    height: calc(var(--cell-h) * 2);
+    pointer-events:none;
+  }
+  .circle{
+    position:absolute;
+    width: var(--circle);
+    height: var(--circle);
+    border: var(--circle-line) solid #000;
+    border-radius: 999px;
+    background:#fff;
+    transform: translate(-50%, -50%); /* 원의 중심을 좌표에 맞춤 */
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    text-align:center;
+    box-sizing:border-box;
+    padding-top:10px;
+  }
+
+  /* ===== 원 안 글자 크기 조정 (잘림 방지용) ===== */
+.item{
+  font-weight:800;
+  font-size:13px;      /* ⬇ 기존 16 → 13 */
+  line-height:1.1;
+}
+
+.qty{
+  font-weight:900;
+  font-size:16px;      /* ⬇ 기존 20 → 16 */
+  margin-top:2px;      /* ⬇ 여백 축소 */
+  line-height:1.1;
+}
+
+.loc{
+  color:#8bc34a;
+  font-size:11px;      /* ⬇ 기존 13 → 11 */
+  margin-top:3px;      /* ⬇ 여백 축소 */
+  line-height:1.1;
+}
+
+
+  .blue{ color:#0047ff; }
+  .orange{ color:#d35400; }
+  .black{ color:#000; }
+  .red{ color:red; }
+
+  /* 위/아래 원이 격자 밖으로 반만 나가게 보이도록 여백 확보 */
+  .stage{
+    position: relative;
+    padding-top: 55px;   /* 상단 원이 위로 튀어나올 공간 */
+    padding-bottom: 55px;/* 하단 원이 아래로 튀어나올 공간 */
+  }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+  <h1>일 일 재 고 현 황 표</h1>
+
+  <div class="panel">
+    <div style="font-weight:700; margin-bottom:6px;">엑셀 데이터 붙여넣기 (여기에 Ctrl+V)</div>
+    <div style="margin-bottom:8px;">
+      엑셀에서 아래 4열 형태로 만들고 복사 → 아래 칸에 붙여넣으면 됩니다.<br/>
+      <b>형식:</b> <code>위치코드</code> <code>품목</code> <code>수량</code> <code>(선택) 비고</code><br/>
+      예: <code>A101  WASW  1508</code> / <code>A204  WCRS  420</code>
+    </div>
+    <textarea id="paste" placeholder="예시)
+A101	WASW	1508
+A102	WCRS	1671
+A201	WNS	152
+A207	WNS	170
+A304	WASW	0"></textarea>
+    <div class="btns">
+      <button id="apply">적용</button>
+      <button id="demo">샘플 넣기</button>
+      <button id="clear">초기화</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="board">
+      <div class="rect-grid" id="rectGrid"></div>
+      <div class="circles" id="circles"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ====== 위치코드 정의 (이미지 구조 그대로) ======
+  const circleCodes = [
+    "A101","A102","A103","A104","A105","A106",
+    "A301","A302","A303","A304","A305","A306",
+    "A501","A502","A503","A504","A505","A506",
+  ];
+  const rectCodes = [
+    "A201","A202","A203","A204","A205","A206","A207",
+    "A401","A402","A403","A404","A405","A406","A407",
+  ];
+
+  // ====== 데이터 저장소 ======
+  const data = {};
+  [...circleCodes, ...rectCodes].forEach(k => data[k] = { item:"", qty:"", note:"" });
+
+  // ====== 품목별 색상 규칙 (원하시면 추가) ======
+  function getItemClass(item){
+    const x = (item||"").toUpperCase().trim();
+    if(x === "WASW" || x === "WASWP") return "blue";
+    if(x === "WCRS" || x === "WUR")  return "orange";
+    if(x === "WNS" || x === "WUSH" || x === "WUSL9.0") return "black";
+    return "black";
+  }
+
+  // ====== 사각칸 렌더링 (7x2) ======
+  const rectGrid = document.getElementById("rectGrid");
+  function renderRects(){
+    rectGrid.innerHTML = "";
+    rectCodes.forEach(code=>{
+      const d = data[code];
+      const itemClass = getItemClass(d.item);
+      const qtyClass = (String(d.qty).trim()==="0") ? "red" : "";
+      const div = document.createElement("div");
+      div.className = "rect";
+      div.innerHTML = `
+        <div>
+          <div class="item ${itemClass}">${d.item || ""}</div>
+          <div class="qty ${qtyClass}">${d.qty || ""}</div>
+          <div class="loc">${code}</div>
+        </div>
+      `;
+      rectGrid.appendChild(div);
+    });
+  }
+
+  // ====== 원 렌더링: 격자 선 교차점(6x3)에 배치 ======
+  const circlesEl = document.getElementById("circles");
+
+  function getCSSVar(name){
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  }
+
+  function renderCircles(){
+    circlesEl.innerHTML = "";
+
+    const cellW = getCSSVar("--cell-w");
+    const cellH = getCSSVar("--cell-h");
+
+    // 격자 세로선은 7칸 -> 내부선 6개
+    // x 좌표: 1*cellW ~ 6*cellW (총 6개)
+    const xs = [1,2,3,4,5,6].map(n => n * cellW);
+
+    // 격자 가로선은 2칸 -> 선은 위/중간/아래 3개
+    // y 좌표: 0*cellH, 1*cellH, 2*cellH
+    const ys = [0,1,2].map(n => n * cellH);
+
+    // circleCodes는 행 3개(각 6개)라고 가정
+    let idx = 0;
+    for(let r=0; r<3; r++){
+      for(let c=0; c<6; c++){
+        const code = circleCodes[idx++];
+        const d = data[code];
+
+        const itemClass = getItemClass(d.item);
+        const qtyClass = (String(d.qty).trim()==="0") ? "red" : "";
+
+        const div = document.createElement("div");
+        div.className = "circle";
+        div.style.left = xs[c] + "px";
+        div.style.top  = ys[r] + "px";
+
+        div.innerHTML = `
+          <div>
+            <div class="item ${itemClass}">${d.item || ""}</div>
+            <div class="qty ${qtyClass}">${d.qty || ""}</div>
+            <div class="loc">${code}</div>
+          </div>
+        `;
+        circlesEl.appendChild(div);
+      }
+    }
+  }
+
+  function renderAll(){
+    renderRects();
+    renderCircles();
+  }
+
+  // ====== 붙여넣기 파싱 ======
+  const pasteEl = document.getElementById("paste");
+
+  function applyText(text){
+    const lines = (text||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+
+    lines.forEach(line=>{
+      const cols = line.split("\t");
+      const code = (cols[0]||"").trim().toUpperCase();
+      const item = (cols[1]||"").trim();
+      const qty  = (cols[2]||"").trim();
+      const note = (cols[3]||"").trim();
+
+      if(data[code]){
+        data[code] = { item, qty, note };
+      }
+    });
+
+    renderAll();
+  }
+
+  document.getElementById("apply").addEventListener("click", ()=>{
+    applyText(pasteEl.value);
+  });
+
+  document.getElementById("demo").addEventListener("click", ()=>{
+    pasteEl.value =
+`A101\tWASW\t1508
+A102\tWCRS\t1671
+A103\tWASW\t1754
+A104\tWASWP\t1496
+A105\tWUR\t1494
+A106\tWNS\t1686
+A201\tWNS\t152
+A202\tWUSH\t420
+A203\tWASW\t398
+A204\tWCRS\t420
+A205\tWASW\t401
+A206\tWCRS\t243
+A207\tWNS\t170
+A301\tWUSH\t1367
+A302\tWUR\t1516
+A303\tWASW\t1615
+A304\tWASW\t0
+A305\tWASW\t1653
+A306\tWUR\t1671
+A401\tWNS\t170
+A402\tWASWP\t305
+A403\tWCRS\t410
+A404\tWCRS\t421
+A405\tWUSL9.0\t408
+A406\tWASW\t409
+A407\tWUSH\t100
+A501\tWUSH\t1600
+A502\tWCRS\t1693
+A503\tWASW\t1645
+A504\tWASW\t1606
+A505\tWASW\t1700
+A506\tWUR\t1700`;
+    applyText(pasteEl.value);
+  });
+
+  document.getElementById("clear").addEventListener("click", ()=>{
+    Object.keys(data).forEach(k => data[k] = { item:"", qty:"", note:"" });
+    pasteEl.value = "";
+    renderAll();
+  });
+
+  // ✅ 가장 확실하게: 텍스트박스에 붙여넣을 때 바로 적용되게
+  pasteEl.addEventListener("paste", (e)=>{
+    setTimeout(()=>applyText(pasteEl.value), 0);
+  });
+
+  // 최초 렌더
+  renderAll();
+
+  // 창 크기/폰트 변화에 대비해 다시 그리기
+  window.addEventListener("resize", renderAll);
+</script>
+</body>
+</html>
